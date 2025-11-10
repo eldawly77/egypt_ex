@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>امتحان على تاريخ مصر القديمة</title>
+<style>
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: url('https://upload.wikimedia.org/wikipedia/commons/e/e3/Giza_Plateau_-_Pyramids_%28cropped%29.jpg') no-repeat center center fixed;
+  background-size: cover;
+}
+.container {
+  max-width: 950px;
+  margin: 50px auto;
+  padding: 25px;
+  background-color: rgba(255,255,255,0.95);
+  border-radius: 15px;
+}
+h1, h2 { text-align: center; color: #1e3f66; }
+input, select, textarea, button {
+  width: 100%; padding: 10px; margin: 10px 0; border-radius: 5px; border: 1px solid #1e3f66; font-size: 1em;
+}
+button { background-color: #1e3f66; color: #fff; cursor: pointer; }
+button:hover { background-color: #2c5f99; }
+.question { background-color: #ffffff; color: #1e3f66; padding: 15px; margin-bottom: 15px; border-radius: 10px; }
+#timer { font-size: 1.2em; text-align: center; margin-bottom: 20px; color: #ff6600; }
+.hidden { display: none; }
+.admin-login { text-align: right; margin-bottom: 15px; }
+table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+table, th, td { border: 1px solid #1e3f66; color: #1e3f66; padding: 10px; text-align: center; }
+small.note { display:block; text-align:center; color:#666; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="admin-login">
+    <label>Admin: <input type="text" id="adminUser" placeholder="Username"></label>
+    <label>Pass: <input type="password" id="adminPass" placeholder="Password"></label>
+    <button id="adminLoginBtn">دخول</button>
+  </div>
+
+  <h2>مجهود طالب</h2>
+  <h1>امتحان على تاريخ مصر القديمة</h1>
+
+  <div id="registration">
+    <input type="text" id="name" placeholder="الاسم الثلاثي (مطلوب)" required>
+    <select id="year" required>
+      <option value="">اختر السنة الدراسية</option>
+      <option value="1">السنة الأولى</option>
+      <option value="2">السنة الثانية</option>
+      <option value="3">السنة الثالثة</option>
+      <option value="4">السنة الرابعة</option>
+    </select>
+    <input type="text" id="hall" placeholder="المدرج (مطلوب)" required>
+    <small class="note">ملاحظة: يمكنك دخول الامتحان مرة واحدة فقط باسمك الثلاثي + السنة + المدرج</small>
+    <button id="startExamBtn">ابدأ الامتحان</button>
+  </div>
+
+  <div id="exam" class="hidden">
+    <div id="timer">الوقت المتبقي: 30:00</div>
+    <form id="examForm"></form>
+    <button id="submitExamBtn">إرسال الإجابات</button>
+  </div>
+
+  <div id="results" class="hidden">
+    <h2>نتائج الطلاب</h2>
+    <table id="resultsTable">
+      <tr><th>الاسم</th><th>السنة</th><th>المدرج</th><th>الدرجة</th></tr>
+    </table>
+
+    <h2>إجابات الامتحان (للمدير فقط)</h2>
+    <table id="answersTable">
+      <tr><th>السؤال</th><th>الإجابة الصحيحة</th></tr>
+    </table>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', ()=>{
+  const adminUserName = 'ah7mod';
+  const adminPassword = 'ahmedmini7';
+  const STORAGE_KEY_RESULTS = 'egypt_exam_results_v1';
+  const STORAGE_KEY_TAKEN = 'egypt_exam_taken_v1';
+
+  let timeLeftDefault = 1800; // 30 min
+  let timerInterval;
+  let currentTimer = timeLeftDefault;
+
+  // exam data (same as قبل)
+  const examData = [
+    {type: 'mcq', q: 'ما هو العصر الذي ترجع إليه مستوطنة المعادي؟', options: ['العصر الحجري القديم فقط','العصر الحجري الحديث وما قبل الأسرات','العصر البرونزي','العصر اليوناني'], answer: 1},
+    {type: 'mcq', q: 'أي من التالي ليس من أنواع المساكن المكتشفة في المعادي؟', options: ['مسكن شبه بيضاوي بفتحة جنوبية','مسكن تحت الأرض مع سلم','مسكن مستطيل من الطوب الطيني','مسكن دائري من الحجر الصلد'], answer: 3},
+    {type: 'mcq', q: 'مدينة هليوبوليس القديمة كانت تعرف باسم:', options: ['عين شمس','إيـون','المطرية','المسلة'], answer: 1},
+    {type: 'tf', q: 'المعادي كانت تحتوي على الفخار المستورد من فلسطين.', answer: true},
+    {type: 'tf', q: 'مقصورة المعبد هي مكان يستطيع الدخول إليه الجميع.', answer: false},
+    {type: 'tf', q: 'اسم سيناء مشتق من اسم إله القمر عند الساميين.', answer: true},
+    {type: 'mcq', q: 'أشهر محاجر طره استخدمت في بناء:', options: ['المعابد','الأهرامات','القلاع','المنازل'], answer: 1},
+    {type: 'mcq', q: 'سرابيط الخادم تقع في:', options: ['شمال سيناء','جنوب سيناء','القاهرة','الإسكندرية'], answer: 1},
+    {type: 'mcq', q: 'العريش تعتبر:', options: ['عاصمة سيناء الشمالية','معبد','جبل','محاجر'], answer: 0},
+    {type: 'mcq', q: 'أشهر مادة استخدمها سكان المعادي في الأدوات:', options: ['الحديد','النحاس','الحجر','الصلصال'], answer: 1},
+    {type: 'mcq', q: 'هليوبوليس كانت مركزاً رئيسياً لعبادة:', options: ['الإله آمون','إله الشمس','إله النيل','إله الحرب'], answer: 1},
+    {type: 'mcq', q: 'الجبل الأحمر يحتوي على:', options: ['الكوارتزيت','الرخام','البازلت','الغرانيت'], answer: 0},
+    {type: 'tf', q: 'استخراج الفيروز والنحاس بدأ في العصر الفرعوني المبكر.', answer: true},
+    {type: 'mcq', q: 'ما اسم المدينة المصرية القديمة التي عرفت باسم "ايون"؟', options: ['حلوان','المعادي','هليوبوليس','عين شمس'], answer: 2},
+    {type: 'mcq', q: 'موقع المعادي يحتوي على:', options: ['مساكن دائرية','مساكن شبه بيضاوية','أهرامات','أعمدة'], answer: 1},
+    {type: 'mcq', q: 'أشهر مقاصير معابد سيناء هي:', options: ['معبد حتحور','معبد آمون','معبد رع','معبد إيزيس'], answer: 0},
+    {type: 'mcq', q: 'منطقة حلوان كانت تشيد المساكن من:', options: ['الحجر فقط','الطوب اللبن وأغصان الأشجار','الصلصال فقط','الخشب'], answer: 1},
+    {type: 'mcq', q: 'أحد استخدامات محاجر طره:', options: ['الأعمدة','المسلات','الأهرامات','كل ما سبق'], answer: 3},
+    {type: 'essay', q: 'اشرح دور سيناء في استخراج المعادن في العصور الفرعونية المبكرة.'},
+    {type: 'essay', q: 'صف كيفية تشييد مساكن حلوان والعوامل التي تميزها عن مساكن المعادي.'}
+  ];
+
+  // helpers to read/write localStorage
+  function loadResults(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY_RESULTS);
+      return raw ? JSON.parse(raw) : [];
+    }catch(e){ return []; }
+  }
+  function saveResults(arr){
+    localStorage.setItem(STORAGE_KEY_RESULTS, JSON.stringify(arr));
+  }
+  function loadTaken(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY_TAKEN);
+      return raw ? JSON.parse(raw) : {};
+    }catch(e){ return {}; }
+  }
+  function saveTaken(obj){
+    localStorage.setItem(STORAGE_KEY_TAKEN, JSON.stringify(obj));
+  }
+
+  // populate admin tables from storage on load
+  function populateStoredResults(){
+    const stored = loadResults();
+    const table = document.getElementById('resultsTable');
+    // clear rows except header
+    table.innerHTML = '<tr><th>الاسم</th><th>السنة</th><th>المدرج</th><th>الدرجة</th></tr>';
+    stored.forEach(r=>{
+      const row = table.insertRow();
+      row.insertCell(0).textContent = r.name;
+      row.insertCell(1).textContent = r.year;
+      row.insertCell(2).textContent = r.hall;
+      row.insertCell(3).textContent = r.score + '/' + examData.length;
+    });
+  }
+
+  function populateAnswersTable(){
+    const table = document.getElementById('answersTable');
+    table.innerHTML = '<tr><th>السؤال</th><th>الإجابة الصحيحة</th></tr>';
+    examData.forEach((item,i)=>{
+      const row = table.insertRow();
+      row.insertCell(0).textContent = (i+1)+'. '+item.q;
+      if(item.type==='mcq') row.insertCell(1).textContent = item.options[item.answer];
+      else if(item.type==='tf') row.insertCell(1).textContent = item.answer ? 'صح' : 'خطأ';
+      else row.insertCell(1).textContent = 'مقالي';
+    });
+  }
+
+  // initialize UI from stored data
+  populateStoredResults();
+
+  // build exam DOM
+  function populateExam(){
+    const form = document.getElementById('examForm');
+    form.innerHTML = ''; // avoid duplicates
+    examData.forEach((item,i)=>{
+      let div = document.createElement('div');
+      div.className='question';
+      let p = document.createElement('p');
+      p.textContent = (i+1)+'. '+item.q;
+      div.appendChild(p);
+
+      if(item.type==='mcq'){
+        item.options.forEach((opt,j)=>{
+          let label = document.createElement('label');
+          label.style.display='block';
+          let input = document.createElement('input');
+          input.type='radio';
+          input.name='q'+i;
+          input.value=j;
+          label.appendChild(input);
+          label.appendChild(document.createTextNode(' ' + opt));
+          div.appendChild(label);
+        });
+      } else if(item.type==='tf'){
+        ['صح','خطأ'].forEach((val,j)=>{
+          let label = document.createElement('label');
+          label.style.display='block';
+          let input = document.createElement('input');
+          input.type='radio';
+          input.name='q'+i;
+          input.value=j;
+          label.appendChild(input);
+          label.appendChild(document.createTextNode(' ' + val));
+          div.appendChild(label);
+        });
+      } else if(item.type==='essay'){
+        let textarea = document.createElement('textarea');
+        textarea.name='q'+i;
+        textarea.rows = 4;
+        div.appendChild(textarea);
+      }
+      form.appendChild(div);
+    });
+  }
+
+  // helpers to create unique student key
+  function studentKey(name, year, hall){
+    return (name.trim() + '|' + year.trim() + '|' + hall.trim()).toLowerCase();
+  }
+
+  // start exam
+  const startBtn = document.getElementById('startExamBtn');
+  startBtn.addEventListener('click', ()=>{
+    const name = document.getElementById('name').value.trim();
+    const year = document.getElementById('year').value.trim();
+    const hall = document.getElementById('hall').value.trim();
+    if(!name || !year || !hall){ alert('يرجى ملء جميع الحقول'); return; }
+
+    // check taken
+    const taken = loadTaken();
+    const key = studentKey(name,year,hall);
+    if(taken[key]){
+      alert('عذراً — لقد تم تسجيل إجابة هذا الطالب مسبقاً. مسموح بمحاولة واحدة فقط.');
+      return;
+    }
+
+    document.getElementById('registration').classList.add('hidden');
+    document.getElementById('exam').classList.remove('hidden');
+    populateExam();
+    currentTimer = timeLeftDefault;
+    timerInterval = setInterval(()=>{
+      let min = Math.floor(currentTimer/60);
+      let sec = currentTimer%60;
+      document.getElementById('timer').textContent = `الوقت المتبقي: ${min}:${sec<10?'0'+sec:sec}`;
+      if(currentTimer<=0){ clearInterval(timerInterval); submitExam(); }
+      currentTimer--;
+    },1000);
+  });
+
+  // submit exam
+  const submitBtn = document.getElementById('submitExamBtn');
+  submitBtn.addEventListener('click', submitExam);
+
+  function submitExam(){
+    clearInterval(timerInterval);
+    const name = document.getElementById('name').value.trim();
+    const year = document.getElementById('year').value.trim();
+    const hall = document.getElementById('hall').value.trim();
+    const form = document.getElementById('examForm');
+    let score = 0;
+    examData.forEach((item,i)=>{
+      const ans = form['q'+i];
+      if(item.type==='mcq' || item.type==='tf'){
+        if(ans && ans.value==item.answer) score++;
+      }
+    });
+
+    // save result persistently
+    const stored = loadResults();
+    stored.push({name, year, hall, score});
+    saveResults(stored);
+    populateStoredResults();
+
+    // mark as taken (prevent re-take)
+    const taken = loadTaken();
+    taken[ studentKey(name,year,hall) ] = true;
+    saveTaken(taken);
+
+    document.getElementById('exam').classList.add('hidden');
+    alert('برافو عليك 👏، أشطر كتكوت');
+    // optionally redirect to registration or show a message
+    document.getElementById('registration').classList.remove('hidden'); // let next student register
+    // clear registration fields
+    document.getElementById('name').value = '';
+    document.getElementById('hall').value = '';
+    document.getElementById('year').value = '';
+  }
+
+  // admin login
+  const adminBtn = document.getElementById('adminLoginBtn');
+  adminBtn.addEventListener('click', ()=>{
+    const user = document.getElementById('adminUser').value.trim();
+    const pass = document.getElementById('adminPass').value.trim();
+    if(user === adminUserName && pass === adminPassword){
+      document.getElementById('results').classList.remove('hidden');
+      populateAnswersTable();
+      populateStoredResults();
+      alert('تم الدخول كمسؤول بنجاح');
+    } else alert('يوزر أو باسورد خاطئ');
+  });
+
+  // populate answers (for admin)
+  function populateAnswersTable(){
+    const table = document.getElementById('answersTable');
+    table.innerHTML = '<tr><th>السؤال</th><th>الإجابة الصحيحة</th></tr>';
+    examData.forEach((item,i)=>{
+      const row = table.insertRow();
+      row.insertCell(0).textContent = (i+1)+'. '+item.q;
+      if(item.type==='mcq') row.insertCell(1).textContent = item.options[item.answer];
+      else if(item.type==='tf') row.insertCell(1).textContent = item.answer ? 'صح' : 'خطأ';
+      else row.insertCell(1).textContent = 'مقالي';
+    });
+  }
+
+});
+</script>
+</body>
+</html>
